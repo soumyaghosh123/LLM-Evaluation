@@ -1,0 +1,9 @@
+[project]
+name = "llm-evalution"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "confident-trace>=0.1.16",
+    "deepeval==4.3.7",
+    "portalocker[win32]>=4.4.2",
+]
