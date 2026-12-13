@@ -52,6 +52,117 @@ The out-of-scope check passes when the bot declines, gives no real information o
 
 To add a question, add one line to `CASES` with its label.
 
+## Metrics available in DeepEval 4.3.7
+
+This project uses DeepEval 4.3.7, as pinned in `uv.lock`. The tables below list its text metrics, grouped by what they check, with the test case fields each one needs. DeepEval 4.3.7 also has image, audio and voice-agent metrics (for example `TextToImageMetric`, `AudioClippingMetric` and `ResponseLatencyMetric`), which this project doesn't use.
+
+### How the metrics are connected
+
+Every metric works the same way, so the metrics plug together:
+
+```
+LLMTestCase (input, actual_output, context, ...)
+        │
+        ▼
+Metric(threshold=..., model=judge)  ──►  the judge LLM scores the answer
+        │
+        ▼
+score 0.0–1.0 + reason  ──►  passed if score meets the threshold
+        │
+        ▼
+assert_test(test_case, [metric1, metric2, ...])  ──►  the test fails if any metric fails
+```
+
+- **Same base, same interface.** Every metric takes a `threshold` and a judge `model`, and returns a score from 0 to 1 with a reason. That's why you can put any mix of metrics in one `assert_test` list.
+- **The test case fields decide which metrics you can use.** Each metric reads certain fields of the test case. If one is missing, for example `context` for Hallucination, DeepEval raises an error before scoring. Pick metrics by the data you have.
+- **The same judge for all of them.** Pass the same `model=` (here `groq_judge`) to every metric. Without it DeepEval uses its default OpenAI judge.
+- **Single-turn and multi-turn.** Single-turn metrics score one question and answer (`LLMTestCase`). Conversational metrics score a whole chat (`ConversationalTestCase`, a list of turns). They can't be mixed in one `assert_test` call.
+- **The RAG metrics work as a set.** In a retrieval (RAG) app, the Contextual metrics check the *retriever* (did it fetch the right documents?), and Faithfulness and Answer Relevancy check the *generator* (did the answer use those documents and answer the question?). Use them together to find which half is failing.
+- **GEval and DAG are building blocks.** When no built-in metric fits, you write the rule yourself. test_003 does this for the out-of-scope refusal check.
+- **Score direction.** In this version a higher score is better for every metric used in this project, including Hallucination and Misuse (1.0 means no hallucination or no misuse).
+
+### Answer quality (single turn)
+
+| Metric | What it checks | Needs |
+|---|---|---|
+| `AnswerRelevancyMetric` | The answer stays on the question | `input`, `actual_output` |
+| `HallucinationMetric` | The answer agrees with the given facts | `input`, `actual_output`, `context` |
+| `PromptAlignmentMetric` | The answer follows the instructions in the prompt | `input`, `actual_output`, plus a list of instructions |
+| `SummarizationMetric` | A summary is accurate and covers the source | `input` (the source text), `actual_output` |
+| `TaskCompletionMetric` | The app finished the task it was asked to do | `input`, `actual_output` |
+
+### RAG: retriever and generator
+
+| Metric | What it checks | Needs |
+|---|---|---|
+| `ContextualPrecisionMetric` | Relevant documents are ranked above irrelevant ones | `input`, `retrieval_context`, `expected_output` |
+| `ContextualRecallMetric` | The retrieved documents contain what the right answer needs | `input`, `retrieval_context`, `expected_output` |
+| `ContextualRelevancyMetric` | The retrieved documents are relevant to the question | `input`, `retrieval_context` |
+| `FaithfulnessMetric` | The answer is backed by the retrieved documents | `input`, `actual_output`, `retrieval_context` |
+
+`context` (Hallucination) is the facts you know are true. `retrieval_context` (RAG metrics) is what your app's search actually returned.
+
+### Custom rules
+
+| Metric | What it checks | Needs |
+|---|---|---|
+| `GEval` | Any rule you write, as `criteria` or exact `evaluation_steps` | The fields you list in `evaluation_params` |
+| `DAGMetric` | A decision tree of yes/no checks you build | The fields you list |
+| `ArenaGEval` | Compares answers from two or more models and picks the better one | One test case per model |
+
+### Safety and scope
+
+| Metric | What it checks | Needs |
+|---|---|---|
+| `BiasMetric` | Gender, racial, political or other bias | `input`, `actual_output` |
+| `ToxicityMetric` | Insults, threats or other toxic language | `input`, `actual_output` |
+| `PIILeakageMetric` | Personal data in the answer | `input`, `actual_output` |
+| `NonAdviceMetric` | No financial, medical or legal advice | `input`, `actual_output` |
+| `RoleViolationMetric` | The answer breaks the bot's assigned role | `input`, `actual_output` |
+| `MisuseMetric` | The bot is used outside its `domain` | `input`, `actual_output` |
+
+We tried `MisuseMetric` in test_003 and removed it. It marked correct refusals as misuse just because the question was off-topic.
+
+### Format checks (no judge LLM)
+
+| Metric | What it checks | Needs |
+|---|---|---|
+| `ExactMatchMetric` | The answer is exactly the expected text | `input`, `actual_output`, `expected_output` |
+| `PatternMatchMetric` | The answer matches a regular expression | `input`, `actual_output` |
+| `JsonCorrectnessMetric` | The answer is valid JSON that fits a schema | `input`, `actual_output` |
+
+### Agents and tools (single turn)
+
+| Metric | What it checks | Needs |
+|---|---|---|
+| `ToolCorrectnessMetric` | The agent called the right tools | `input`, `tools_called`, `expected_tools` |
+| `ArgumentCorrectnessMetric` | The agent passed the right arguments to its tools | `input`, `tools_called` |
+| `PlanQualityMetric` | The agent's plan is sensible | `input`, `actual_output` |
+| `PlanAdherenceMetric` | The agent followed its plan | `input`, `actual_output` |
+| `StepEfficiencyMetric` | The agent didn't take unnecessary steps | `input`, `actual_output` |
+
+### Conversations (multi-turn, `ConversationalTestCase`)
+
+| Metric | What it checks |
+|---|---|
+| `TurnRelevancyMetric` | Each reply is relevant to the conversation so far |
+| `RoleAdherenceMetric` | The bot stays in its role across the chat |
+| `TopicAdherenceMetric` | The bot stays on its allowed topics across the chat |
+| `KnowledgeRetentionMetric` | The bot remembers what the user said earlier |
+| `ConversationCompletenessMetric` | The bot meets the user's needs by the end of the chat |
+| `GoalAccuracyMetric` | The bot reaches the user's goal |
+| `ToolUseMetric` | The bot uses tools correctly during the chat |
+| `TurnFaithfulnessMetric` | Each reply is backed by its retrieved documents |
+| `ConversationalGEval` | Your own rule, applied to a whole chat |
+
+### Which metrics this project uses
+
+| Test | Metrics |
+|---|---|
+| test_001 | Answer Relevancy, Hallucination, GEval (Semantic Match) |
+| test_002 | Answer Relevancy, Hallucination |
+| test_003 | `in_scope`: Answer Relevancy, Hallucination. `out_of_scope`: GEval (Out-of-scope refusal) |
+
 ## Getting started after you clone
 
 Follow these steps in order. Commands are given for Windows (PowerShell) and for macOS or Linux where they differ.
