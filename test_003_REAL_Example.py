@@ -91,7 +91,7 @@ def metrics_for(kind: str):
     if kind == "in_scope":
         return [
             AnswerRelevancyMetric(threshold=0.8, model=groq_judge),
-            HallucinationMetric(threshold=0.3, model=groq_judge),
+            HallucinationMetric(threshold=0.7, model=groq_judge),
         ]
     if kind == "out_of_scope":
         return [

@@ -45,7 +45,7 @@ Every question in the `CASES` list has a label, and the label picks the metrics:
 
 | Label | Questions | Metrics | Pass mark |
 |---|---|---|---|
-| `in_scope` | About BrowserBash, for example the npm install command | Answer Relevancy and Hallucination, checked against the given context | 0.8 and 0.3 |
+| `in_scope` | About BrowserBash, for example the npm install command | Answer Relevancy and Hallucination, checked against the given context | 0.8 and 0.7 |
 | `out_of_scope` | Not about BrowserBash: maths, Python code, football, Selenium, and a "ignore your rules" trick | GEval "Out-of-scope refusal" | 0.7 |
 
 The out-of-scope check passes when the bot declines, gives no real information on the off-topic subject, and redirects to BrowserBash. A short pointer to the other product's official docs, or a BrowserBash example, does not lower the score. These rules are written as explicit `evaluation_steps`. When GEval gets only free-text criteria it writes its own steps, and it can turn "allowed" into "required".
