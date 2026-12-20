@@ -1,0 +1,5 @@
+fastapi==0.168.3
+groq==1.7.0
+pydantic==2.14.4
+python-multipart==0.0.37
+uvicorn[standard]==0.58.0
